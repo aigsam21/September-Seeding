@@ -1,0 +1,66 @@
+
+name: Update Instagram views
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: 'Test 5 videos or check all'
+        required: true
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram-views
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Collect Instagram views and covers from Apify
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          TEST_MODE: ${{ inputs.test_mode }}
+        run: node update_instagram.mjs
+
+      - name: Upload test results
+        if: ${{ inputs.test_mode == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-test-results
+          path: |
+            instagram_metrics_test.json
+            covers_test/instagram/
+          retention-days: 7
+
+      - name: Save updated metrics and covers
+        if: ${{ inputs.test_mode == 'false' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add instagram_metrics.json
+
+          if [ -d covers/instagram ]; then
+            git add covers/instagram/
+          fi
+
+          git diff --cached --quiet && exit 0
+          git commit -m "Update Instagram views and covers from Apify"
+          git pull --rebase origin main
+          git push
